@@ -1,0 +1,422 @@
+{
+  "entities": {
+    "GameConfig": {
+      "title": "GameConfig",
+      "description": "Global state for the 6-participant Vaangoo Velaadalaam game.",
+      "type": "object",
+      "properties": {
+        "participantCount": {
+          "type": "integer",
+          "description": "Number of currently registered participants (0 to 6)."
+        },
+        "maxParticipants": {
+          "type": "integer",
+          "description": "Maximum allowed participants (fixed at 6)."
+        },
+        "registrationClosed": {
+          "type": "boolean",
+          "description": "True once all 6 participants have registered."
+        },
+        "assignmentsGenerated": {
+          "type": "boolean",
+          "description": "True once the derangement assignments have been generated."
+        },
+        "generationId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]*$",
+          "description": "Identifier for the current assignment round."
+        },
+        "dareBoardOpen": {
+          "type": "boolean",
+          "description": "Whether participants may post new dares to the public board."
+        },
+        "resetCount": {
+          "type": "integer",
+          "description": "Number of times the organizer has reset and reassigned the game."
+        },
+        "resetNotificationMessage": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Public notification message shown after an organizer reset."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when game config was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last game config update."
+        }
+      },
+      "required": [
+        "participantCount",
+        "maxParticipants",
+        "registrationClosed",
+        "assignmentsGenerated",
+        "generationId",
+        "dareBoardOpen",
+        "resetCount",
+        "resetNotificationMessage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameRoster": {
+      "title": "GameRoster",
+      "description": "Bounded 6-member public directory for registered participants (no PII).",
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "description": "Up to 6 participant summary entries."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["members", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized organizer UID marker.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "assignedAt"]
+    },
+    "InviteLink": {
+      "title": "InviteLink",
+      "description": "Private registration invite token managed by the organizer.",
+      "type": "object",
+      "properties": {
+        "inviteToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteToken", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UsernameLookup": {
+      "title": "UsernameLookup",
+      "description": "Non-PII username-to-auth-handle lookup record preventing duplicate usernames.",
+      "type": "object",
+      "properties": {
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "authHandle": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["usernameLower", "uid", "authHandle", "createdAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Registered game participant profile (contains no passwords or personal email).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]{3,24}$"
+        },
+        "inviteToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "isOrganizer": {
+          "type": "boolean"
+        },
+        "registeredAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "username", "inviteToken", "isOrganizer", "registeredAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Private Chris Mom to Chris Child assignment readable only by the Chris Mom or Admin.",
+      "type": "object",
+      "properties": {
+        "assignmentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "chrisMomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "chrisChildId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "chrisChildName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "chrisChildUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]{3,24}$"
+        },
+        "generationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "revealed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "assignmentId",
+        "chrisMomId",
+        "chrisChildId",
+        "chrisChildName",
+        "chrisChildUsername",
+        "generationId",
+        "revealed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Dare": {
+      "title": "Dare",
+      "description": "Public anonymous dare board entry (never stores senderId).",
+      "type": "object",
+      "properties": {
+        "dareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "chrisChildId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "chrisChildName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "senderLabel": {
+          "type": "string",
+          "enum": ["Your Secret Chris Mom"]
+        },
+        "generationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "reported", "removed"]
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dareId",
+        "chrisChildId",
+        "chrisChildName",
+        "description",
+        "senderLabel",
+        "generationId",
+        "status",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DareSecret": {
+      "title": "DareSecret",
+      "description": "Protected sender identity record readable only by the dare author or Admin.",
+      "type": "object",
+      "properties": {
+        "dareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "chrisChildId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dareId", "senderId", "senderName", "chrisChildId", "createdAt"]
+    },
+    "DareReport": {
+      "title": "DareReport",
+      "description": "Report filed by a participant flagging an inappropriate dare.",
+      "type": "object",
+      "properties": {
+        "dareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "reporterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dareId", "reporterUid", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/game": {
+      "schema": { "$ref": "#/entities/GameConfig" },
+      "description": "Singleton game configuration and participant count."
+    },
+    "/config/roster": {
+      "schema": { "$ref": "#/entities/GameRoster" },
+      "description": "Bounded 6-member summary list for signed-in participants."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Organizer admin records."
+    },
+    "/invites/{inviteToken}": {
+      "schema": { "$ref": "#/entities/InviteLink" },
+      "description": "Private invitation tokens for registration."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameLookup" },
+      "description": "Unique username lookup records."
+    },
+    "/participants/{uid}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Participant profiles keyed by Firebase Auth UID."
+    },
+    "/assignments/{chrisMomId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Secret Chris Mom -> Chris Child mappings keyed by Chris Mom UID."
+    },
+    "/dares/{dareId}": {
+      "schema": { "$ref": "#/entities/Dare" },
+      "description": "Public anonymous dare board items without sender identity."
+    },
+    "/dareSecrets/{dareId}": {
+      "schema": { "$ref": "#/entities/DareSecret" },
+      "description": "Private dare sender records restricted to sender and organizer."
+    },
+    "/dares/{dareId}/reports/{reporterUid}": {
+      "schema": { "$ref": "#/entities/DareReport" },
+      "description": "Participant reports on inappropriate dares."
+    }
+  }
+}

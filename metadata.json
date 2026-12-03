@@ -1,0 +1,6 @@
+{
+  "name": "Vaangoo Velaadalaam",
+  "description": "6 friends. 6 secret missions. One magical Christmas. A festive Secret Santa Chris Mom–Chris Child game with private reveals and anonymous dares.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

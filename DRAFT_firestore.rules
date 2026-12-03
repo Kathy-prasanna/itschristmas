@@ -1,0 +1,535 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers (Phase 3)
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 24 && username.matches('^[a-z0-9_]{3,24}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'kathyprasannajere@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isParticipant() {
+      return isSignedIn() && exists(/databases/$(database)/documents/participants/$(request.auth.uid));
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidGameConfig(data) {
+      return data.keys().hasAll([
+          'participantCount',
+          'maxParticipants',
+          'registrationClosed',
+          'assignmentsGenerated',
+          'generationId',
+          'dareBoardOpen',
+          'resetCount',
+          'resetNotificationMessage',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participantCount',
+          'maxParticipants',
+          'registrationClosed',
+          'assignmentsGenerated',
+          'generationId',
+          'dareBoardOpen',
+          'resetCount',
+          'resetNotificationMessage',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 6
+        && data.maxParticipants is int && data.maxParticipants == 6
+        && data.registrationClosed is bool
+        && data.assignmentsGenerated is bool
+        && data.generationId is string && data.generationId.size() <= 64 && data.generationId.matches('^[a-zA-Z0-9_\\-]*$')
+        && data.dareBoardOpen is bool
+        && data.resetCount is int && data.resetCount >= 0
+        && data.resetNotificationMessage is string && data.resetNotificationMessage.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameRoster(data) {
+      return data.keys().hasAll(['members', 'updatedAt'])
+        && data.keys().hasOnly(['members', 'updatedAt'])
+        && data.members is list
+        && data.members.size() <= 6
+        && (data.members.size() == 0 || (
+          data.members[0] is map
+          && data.members[0].keys().hasAll(['uid', 'fullName', 'username', 'isOrganizer'])
+          && data.members[0].keys().hasOnly(['uid', 'fullName', 'username', 'isOrganizer'])
+          && isValidId(data.members[0].uid)
+          && data.members[0].fullName is string && data.members[0].fullName.size() >= 2 && data.members[0].fullName.size() <= 60
+          && data.members[0].username is string && data.members[0].username.size() >= 3 && data.members[0].username.size() <= 24
+          && data.members[0].isOrganizer is bool
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'assignedAt'])
+        && data.keys().hasOnly(['uid', 'assignedAt'])
+        && isValidId(data.uid)
+        && data.assignedAt is timestamp;
+    }
+
+    function isValidInviteLink(data) {
+      return data.keys().hasAll(['inviteToken', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['inviteToken', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.inviteToken is string && data.inviteToken.size() >= 16 && data.inviteToken.size() <= 64 && data.inviteToken.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameLookup(data) {
+      return data.keys().hasAll(['usernameLower', 'uid', 'authHandle', 'createdAt'])
+        && data.keys().hasOnly(['usernameLower', 'uid', 'authHandle', 'createdAt'])
+        && isValidUsername(data.usernameLower)
+        && isValidId(data.uid)
+        && data.authHandle is string && data.authHandle.size() >= 5 && data.authHandle.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'username', 'inviteToken', 'isOrganizer', 'registeredAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'username', 'inviteToken', 'isOrganizer', 'registeredAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 24 && data.username.matches('^[a-zA-Z0-9_]{3,24}$')
+        && data.inviteToken is string && data.inviteToken.size() >= 16 && data.inviteToken.size() <= 64 && data.inviteToken.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.isOrganizer is bool
+        && data.registeredAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll([
+          'assignmentId',
+          'chrisMomId',
+          'chrisChildId',
+          'chrisChildName',
+          'chrisChildUsername',
+          'generationId',
+          'revealed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assignmentId',
+          'chrisMomId',
+          'chrisChildId',
+          'chrisChildName',
+          'chrisChildUsername',
+          'generationId',
+          'revealed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.assignmentId)
+        && isValidId(data.chrisMomId)
+        && isValidId(data.chrisChildId)
+        && data.chrisMomId != data.chrisChildId
+        && data.chrisChildName is string && data.chrisChildName.size() >= 2 && data.chrisChildName.size() <= 60
+        && data.chrisChildUsername is string && data.chrisChildUsername.size() >= 3 && data.chrisChildUsername.size() <= 24 && data.chrisChildUsername.matches('^[a-zA-Z0-9_]{3,24}$')
+        && data.generationId is string && data.generationId.size() >= 1 && data.generationId.size() <= 64 && data.generationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.revealed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDare(data) {
+      return data.keys().hasAll([
+          'dareId',
+          'chrisChildId',
+          'chrisChildName',
+          'description',
+          'senderLabel',
+          'generationId',
+          'status',
+          'archived',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dareId',
+          'chrisChildId',
+          'chrisChildName',
+          'description',
+          'senderLabel',
+          'generationId',
+          'status',
+          'archived',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.dareId)
+        && isValidId(data.chrisChildId)
+        && data.chrisChildName is string && data.chrisChildName.size() >= 2 && data.chrisChildName.size() <= 60
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.senderLabel == 'Your Secret Chris Mom'
+        && data.generationId is string && data.generationId.size() >= 1 && data.generationId.size() <= 64 && data.generationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.status in ['active', 'reported', 'removed']
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDareSecret(data) {
+      return data.keys().hasAll(['dareId', 'senderId', 'senderName', 'chrisChildId', 'createdAt'])
+        && data.keys().hasOnly(['dareId', 'senderId', 'senderName', 'chrisChildId', 'createdAt'])
+        && isValidId(data.dareId)
+        && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
+        && isValidId(data.chrisChildId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDareReport(data) {
+      return data.keys().hasAll(['dareId', 'reporterUid', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['dareId', 'reporterUid', 'reason', 'createdAt'])
+        && isValidId(data.dareId)
+        && isValidId(data.reporterUid)
+        && data.reporterUid == request.auth.uid
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // /config/game & /config/roster
+    match /config/game {
+      // Non-PII counter & status needed on homepage
+      allow get: if resource == null || resource.data.maxParticipants == 6;
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidGameConfig(incoming())
+        && incoming().participantCount == 0
+        && incoming().registrationClosed == false
+        && incoming().assignmentsGenerated == false
+        && incoming().generationId == ''
+        && incoming().resetCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/config/game)
+        && (isAdmin() || existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid)));
+
+      allow update: if isSignedIn()
+        && isValidGameConfig(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().maxParticipants == 6
+        && (
+          isAdmin() ||
+          // Action: Participant registers (increments count atomically with participant doc)
+          (
+            !existing().registrationClosed
+            && existing().participantCount < 6
+            && incoming().participantCount == existing().participantCount + 1
+            && incoming().registrationClosed == (incoming().participantCount == 6)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'registrationClosed', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/participants/$(request.auth.uid))
+          ) ||
+          // Action: 6th registration finalizes assignments once
+          (
+            existing().participantCount == 6
+            && existing().assignmentsGenerated == false
+            && incoming().assignmentsGenerated == true
+            && incoming().generationId.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['assignmentsGenerated', 'generationId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /config/roster {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidGameRoster(incoming())
+        && incoming().members.size() == 0
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/config/roster)
+        && (isAdmin() || existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid)));
+
+      allow update: if isSignedIn()
+        && isValidGameRoster(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().members.size() == existing().members.size() + 1
+            && incoming().members.size() <= 6
+            && incoming().diff(existing()).affectedKeys().hasOnly(['members', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/participants/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // /admins/{uid}
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == uid
+        && incoming().assignedAt == request.time
+        && (
+          isAdmin() ||
+          (request.auth.uid == uid && !exists(/databases/$(database)/documents/config/game))
+        );
+
+      allow update, delete: if false;
+    }
+
+    // /invites/{inviteToken}
+    match /invites/{inviteToken} {
+      // Only direct lookup by exact unguessable token; listing restricted
+      allow get: if isValidId(inviteToken) && inviteToken.size() >= 16;
+      allow list: if isSignedIn() && resource.data.createdBy == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(inviteToken)
+        && isValidInviteLink(incoming())
+        && incoming().inviteToken == inviteToken
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || !exists(/databases/$(database)/documents/config/game));
+
+      allow update: if isAdmin()
+        && isValidId(inviteToken)
+        && isValidInviteLink(incoming())
+        && incoming().inviteToken == existing().inviteToken
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(inviteToken);
+    }
+
+    // /usernames/{usernameLower}
+    match /usernames/{usernameLower} {
+      allow get: if isValidUsername(usernameLower);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidUsername(usernameLower)
+        && isValidUsernameLookup(incoming())
+        && incoming().usernameLower == usernameLower
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(usernameLower));
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidUsername(usernameLower);
+    }
+
+    // /participants/{uid}
+    match /participants/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidParticipant(incoming())
+        && incoming().registeredAt == request.time
+        && !exists(/databases/$(database)/documents/participants/$(uid))
+        && (incoming().isOrganizer == false || isAdmin())
+        && exists(/databases/$(database)/documents/config/game)
+        && get(/databases/$(database)/documents/config/game).data.participantCount < 6
+        && get(/databases/$(database)/documents/config/game).data.registrationClosed == false
+        && getAfter(/databases/$(database)/documents/config/game).data.participantCount == get(/databases/$(database)/documents/config/game).data.participantCount + 1
+        && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/invites/$(incoming().inviteToken))
+            && get(/databases/$(database)/documents/invites/$(incoming().inviteToken)).data.active == true
+          )
+        );
+
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidParticipant(incoming())
+        && incoming().uid == existing().uid
+        && incoming().registeredAt == existing().registeredAt;
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // /assignments/{chrisMomId}
+    match /assignments/{chrisMomId} {
+      allow get: if isSignedIn() && isValidId(chrisMomId) && (request.auth.uid == chrisMomId || isAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(chrisMomId)
+        && isValidAssignment(incoming())
+        && incoming().assignmentId == chrisMomId
+        && incoming().chrisMomId == chrisMomId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/participants/$(chrisMomId))
+        && exists(/databases/$(database)/documents/participants/$(incoming().chrisChildId))
+        && (
+          isAdmin() ||
+          (
+            get(/databases/$(database)/documents/config/game).data.assignmentsGenerated == false
+            && get(/databases/$(database)/documents/config/game).data.participantCount == 6
+            && getAfter(/databases/$(database)/documents/config/game).data.assignmentsGenerated == true
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(chrisMomId)
+        && isValidAssignment(incoming())
+        && incoming().assignmentId == existing().assignmentId
+        && incoming().chrisMomId == existing().chrisMomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Organizer resets and reassigns
+          isAdmin() ||
+          // Action 2: Chris Mom reveals their own Chris Child
+          (
+            request.auth.uid == chrisMomId
+            && existing().revealed == false
+            && incoming().revealed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['revealed', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // /dares/{dareId} (Public anonymous dare board — NEVER stores senderId)
+    match /dares/{dareId} {
+      allow get: if isSignedIn() && isValidId(dareId);
+      allow list: if isSignedIn()
+        && resource.data.senderLabel == 'Your Secret Chris Mom';
+
+      allow create: if isSignedIn()
+        && isValidId(dareId)
+        && isValidDare(incoming())
+        && incoming().dareId == dareId
+        && incoming().status == 'active'
+        && incoming().archived == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/config/game).data.dareBoardOpen == true
+        && get(/databases/$(database)/documents/config/game).data.assignmentsGenerated == true
+        && incoming().generationId == get(/databases/$(database)/documents/config/game).data.generationId
+        && exists(/databases/$(database)/documents/assignments/$(request.auth.uid))
+        && incoming().chrisChildId == get(/databases/$(database)/documents/assignments/$(request.auth.uid)).data.chrisChildId
+        && existsAfter(/databases/$(database)/documents/dareSecrets/$(dareId));
+
+      allow update: if isSignedIn()
+        && isValidId(dareId)
+        && isValidDare(incoming())
+        && incoming().dareId == existing().dareId
+        && incoming().chrisChildId == existing().chrisChildId
+        && incoming().chrisChildName == existing().chrisChildName
+        && incoming().senderLabel == existing().senderLabel
+        && incoming().generationId == existing().generationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'active'
+            && incoming().status == 'reported'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/dares/$(dareId)/reports/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isAdmin() || (
+        isSignedIn()
+        && isValidId(dareId)
+        && exists(/databases/$(database)/documents/dareSecrets/$(dareId))
+        && get(/databases/$(database)/documents/dareSecrets/$(dareId)).data.senderId == request.auth.uid
+      );
+
+      match /reports/{reporterUid} {
+        allow get: if isSignedIn() && isValidId(dareId) && isValidId(reporterUid) && (request.auth.uid == reporterUid || isAdmin());
+        allow list: if isSignedIn() && resource.data.reporterUid == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(dareId)
+          && isValidId(reporterUid)
+          && request.auth.uid == reporterUid
+          && isValidDareReport(incoming())
+          && incoming().dareId == dareId
+          && incoming().reporterUid == reporterUid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/dares/$(dareId));
+
+        allow update, delete: if isAdmin() && isValidId(dareId) && isValidId(reporterUid);
+      }
+    }
+
+    // /dareSecrets/{dareId} (Sender identity isolated strictly to sender & admin)
+    match /dareSecrets/{dareId} {
+      allow get: if isSignedIn() && isValidId(dareId) && (existing().senderId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.senderId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(dareId)
+        && isValidDareSecret(incoming())
+        && incoming().dareId == dareId
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/dares/$(dareId));
+
+      allow update: if false;
+      allow delete: if isAdmin() || (
+        isSignedIn()
+        && isValidId(dareId)
+        && existing().senderId == request.auth.uid
+      );
+    }
+  }
+}
